@@ -140,30 +140,37 @@ function series(f, all) {
   return { pts, goalName: p === f.per ? `${p}ly goal`.replace('dayly', 'daily') : `goal per ${p} (pro-rated)` };
 }
 
+// Charts are drawn at their real pixel width, so height and text stay the same on any screen
+function chartWidth() {
+  const w = $('#charts').clientWidth || 347, cols = Math.max(1, Math.floor((w + 10) / 390));
+  return Math.floor((w - 10 * (cols - 1)) / cols) - 30;
+}
+
 function chart(f, data) {
-  const W = 340, H = 160, L = 34, R = 6, T = 10, B = 20, bottom = H - B;
+  const W = chartWidth(), H = 140, T = 20, B = 22, bottom = H - B;
   const { pts } = data, goals = pts.map(p => p.goal ?? data.goal);
-  const all = pts.map(p => p.v).concat(goals).filter(v => v > 0);
-  const hi = Math.max(1, ...all) * 1.1;
-  const slot = (W - L - R) / pts.length;
-  const X = i => L + (i + .5) * slot;
+  const hi = Math.max(1, ...pts.map(p => p.v || 0), ...goals) * 1.05;
+  const slot = W / pts.length, bar = Math.min(18, slot * .62);
+  const X = i => (i + .5) * slot;
   const Y = v => bottom - v / hi * (bottom - T);
-  const goal = goals[goals.length - 1], peak = Math.max(0, ...pts.map(p => p.v || 0));
-  const label = v => `<text x="${L - 5}" y="${Y(v) + 4}" text-anchor="end">${fmt(v)}</text>`;
-  let s = `<line x1="${L}" x2="${W - R}" y1="${bottom}" y2="${bottom}" stroke="var(--axis)"/>`;
-  if (goal > 0) s += label(goal);
-  if (peak > 0 && (!(goal > 0) || Math.abs(Y(peak) - Y(goal)) > 14)) s += label(peak);
+  let s = '';
+  pts.forEach((p, i) => {
+    const height = p.v > 0 ? Math.max(3, bottom - Y(p.v)) : 3, r = Math.min(bar / 2, 5, height);
+    const x = X(i) - bar / 2, y = bottom - height;
+    s += `<path d="M${x} ${bottom}V${y + r}Q${x} ${y} ${x + r} ${y}H${x + bar - r}Q${x + bar} ${y} ${x + bar} ${y + r}V${bottom}Z" fill="var(${p.v > 0 ? '--blue' : '--grid'})"${p.v > 0 && p.partial ? ' opacity=".6"' : ''}/>`;
+  });
+  if (f.goal > 0) {
+    s += `<path d="${goals.map((g, i) => `${i ? 'L' : 'M'}${i === 0 ? 0 : i === pts.length - 1 ? W : X(i)} ${Y(g)}`).join('')}" fill="none" stroke="var(--ink2)" stroke-width="1" stroke-dasharray="3 4"/>`;
+    s += `<text x="${W}" y="${Y(goals[goals.length - 1]) - 6}" text-anchor="end">${fmt(goals[goals.length - 1])}</text>`;
+  }
   const ticks = range === 'hours' ? pts.map((p, i) => i).filter(i => pts[i].x) : [0, pts.length - 1];
   s += ticks.map(i => {
-    const text = range === 'hours' ? pts[i].x : pts[i].short;
-    const anchor = range === 'hours' ? 'middle' : i ? 'end' : 'start';
-    return `<text x="${range === 'hours' ? X(i) : i ? W - R : L}" y="${H - 5}" text-anchor="${anchor}">${esc(text)}</text>`;
+    const hours = range === 'hours';
+    return `<text x="${hours ? X(i) - bar / 2 : i ? W : 0}" y="${H - 5}" text-anchor="${!hours && i ? 'end' : 'start'}">${esc(hours ? pts[i].x : pts[i].short)}</text>`;
   }).join('');
-  pts.forEach((p, i) => { if (p.v > 0) s += `<rect x="${X(i) - slot * .35}" y="${Y(p.v)}" width="${slot * .7}" height="${bottom - Y(p.v)}" fill="var(--blue)"${p.partial ? ' opacity=".55"' : ''}/>`; });
-  if (f.goal > 0) s += `<path d="${goals.map((g, i) => `${i ? 'L' : 'M'}${i === 0 ? L : i === pts.length - 1 ? W - R : X(i)} ${Y(g)}`).join('')}" fill="none" stroke="var(--ink2)" stroke-width="1.5" stroke-dasharray="5 4"/>`;
   pts.forEach((p, i) => {
     const tip = `${p.label}: ${p.v == null ? 'no data' : amount(p.v, f.unit)}${p.extra ? ` (${p.extra})` : ''}\nGoal: ${fmt(goals[i])}${p.partial ? '\nIn progress' : ''}`;
-    s += `<rect x="${X(i) - slot / 2}" y="${T}" width="${slot}" height="${bottom - T}" fill="transparent" data-tip="${esc(tip)}"/>`;
+    s += `<rect x="${X(i) - slot / 2}" y="0" width="${slot}" height="${bottom}" fill="transparent" data-tip="${esc(tip)}"/>`;
   });
   return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(f.name)} over time">${s}</svg>`;
 }
@@ -258,6 +265,7 @@ $('#tabs').onclick = e => {
 $('#range').onclick = e => { if (e.target.dataset.v) { range = e.target.dataset.v; try { localStorage.range = range; } catch {} render(); } };
 $('#look').onclick = e => { if (e.target.dataset.v) { look = e.target.dataset.v; try { localStorage.look = look; } catch {} render(); } };
 $('#day').onchange = render;
+addEventListener('resize', () => { if (tab === 'progress') render(); });
 const showWhen = on => { $('#earlier').hidden = on; $('#whenbox').hidden = $('#usenow').hidden = !on; if (!on) $('#when').value = ''; };
 $('#earlier').onclick = () => { showWhen(true); $('#when').focus(); };
 $('#usenow').onclick = () => showWhen(false);
