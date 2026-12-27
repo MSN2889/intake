@@ -2,6 +2,7 @@ const $ = s => document.querySelector(s);
 const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
 const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const fmt = v => (+v.toFixed(v >= 100 ? 0 : v >= 10 ? 1 : 2)).toLocaleString();
+const amount = (v, u) => `${fmt(v)} ${fmt(v) === '1' ? u.replace(/(piece|serving|cup)s$/, '$1') : u}`;
 const pad = n => String(n).padStart(2, '0');
 const dayKey = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 const monthKey = d => dayKey(d).slice(0, 7);
@@ -15,8 +16,8 @@ const family = u => FAMILIES.find(f => Object.hasOwn(f, u));
 
 let foods = {}, months = {};
 let tab = 'today', shown = 100, editing = null;
-let range = 'days', scale = 'log';
-try { range = localStorage.range || range; scale = localStorage.scale || scale; } catch {}
+let range = 'days', look = 'plain';
+try { range = localStorage.range || range; look = localStorage.look || look; } catch {}
 
 const foodList = () => Object.entries(foods).map(([id, f]) => ({ id, ...f })).sort((a, b) => a.created - b.created);
 const entries = () => Object.entries(months).flatMap(([m, doc]) => Object.entries(doc.e || {}).filter(([, v]) => v).map(([id, v]) => ({ id, m, ...v })));
@@ -49,7 +50,7 @@ function fail(err) {
 function addEntry(f, q, t) {
   const d = new Date(t), m = monthKey(d), id = newId();
   if (!change(() => putEntry(id, f.id, q, t))) return;
-  toast(`Logged ${fmt(q)} ${f.unit} ${f.name}${dayKey(d) === dayKey(new Date()) ? '' : ' on ' + d.toLocaleDateString()}`, () => removeEntry(m, id));
+  toast(`Logged ${amount(q, f.unit)} ${f.name}${dayKey(d) === dayKey(new Date()) ? '' : ' on ' + d.toLocaleDateString()}`, () => removeEntry(m, id));
 }
 const removeEntry = (m, id) => change(() => { delete months[m]?.e[id]; });
 
@@ -64,8 +65,8 @@ function toast(msg, undo) {
 /* ---------- Log tab ---------- */
 function statusOf(f, sum) {
   const left = f.goal - sum;
-  if (f.dir === 'max') return left >= 0 ? ['', `${fmt(left)} ${f.unit} left before your limit`] : ['over', `▲ ${fmt(-left)} ${f.unit} over your limit`];
-  return left > 1e-9 ? ['', `${fmt(left)} ${f.unit} to go`] : ['met', '✓ Goal met'];
+  if (f.dir === 'max') return left >= 0 ? ['', `${amount(left, f.unit)} left before your limit`] : ['over', `▲ ${amount(-left, f.unit)} over your limit`];
+  return left > 1e-9 ? ['', `${amount(left, f.unit)} to go`] : ['met', '✓ Goal met'];
 }
 const cardNodes = {};
 function renderToday() {
@@ -95,7 +96,7 @@ function renderToday() {
       const unit = el('select', { ariaLabel: 'Unit' }, ...units.map(u => el('option', { textContent: u })));
       unit.value = f.unit;
       const go = q => { const w = $('#when').value; addEntry(f, q, w ? new Date(w).getTime() : Date.now()); };
-      const form = el('form', { className: 'row addline' }, el('button', { type: 'button', className: 'primary', textContent: `+ ${fmt(f.quick)} ${f.quick === 1 ? f.unit.replace(/(piece|serving)s$/, '$1') : f.unit}`, onclick: () => go(f.quick) }), qty, unit, el('button', { textContent: 'Add' }));
+      const form = el('form', { className: 'row addline' }, el('button', { type: 'button', className: 'primary', textContent: `+ ${amount(f.quick, f.unit)}`, onclick: () => go(f.quick) }), qty, unit, el('button', { textContent: 'Log' }));
       form.onsubmit = e => {
         e.preventDefault(); const v = parseFloat(qty.value); if (!(v > 0)) { qty.focus(); return; }
         const fam = family(f.unit); go(fam ? v * fam[unit.value] / fam[f.unit] : v); qty.value = '';
@@ -130,8 +131,7 @@ function series(f, all) {
   const pts = Array.from({ length: n }, (_, i) => {
     const a = step(cur, p, i - n + 1), b = step(a, p, 1);
     const short = p === 'month' ? a.toLocaleDateString([], { month: 'short' }) : a.toLocaleDateString([], { month: 'short', day: 'numeric' });
-    const every = { day: 7, week: 3, month: 2 }[p];
-    return { x: (n - 1 - i) % every ? '' : short, label: (p === 'week' ? 'Week of ' : '') + (p === 'month' ? a.toLocaleDateString([], { month: 'long', year: 'numeric' }) : short),
+    return { short, label: (p === 'week' ? 'Week of ' : '') + (p === 'month' ? a.toLocaleDateString([], { month: 'long', year: 'numeric' }) : short),
       v: +b <= first ? null : total(mine, f.id, +a, +b), partial: i === n - 1,
       goal: f.goal * (p === 'month' ? perDays('month', a) : p === 'week' ? 7 : 1) / (f.per === 'month' ? perDays('month', a) : perDays(f.per, a)) };
   });
@@ -139,58 +139,54 @@ function series(f, all) {
 }
 
 function chart(f, data) {
-  const W = 420, H = 200, L = 40, R = 8, T = 10, B = 22;
+  const W = 340, H = 160, L = 34, R = 6, T = 10, B = 20, bottom = H - B;
   const { pts } = data, goals = pts.map(p => p.goal ?? data.goal);
-  const vals = pts.map(p => p.v).filter(v => v > 0), all = vals.concat(goals.filter(g => g > 0));
-  const log = scale === 'log';
-  let lo = 0, hi = Math.max(1, ...all) * 1.1, ticks;
-  if (log) {
-    lo = Math.pow(10, Math.floor(Math.log10(Math.min(...all, hi))));
-    hi = Math.pow(10, Math.ceil(Math.log10(Math.max(...all, lo * 10))));
-    if (hi <= lo) hi = lo * 10;
-    const decades = Math.round(Math.log10(hi / lo));
-    ticks = [];
-    for (let d = lo; d <= hi * 1.001; d *= 10) for (const m of decades <= 2 ? [1, 2, 5] : [1]) if (d * m <= hi * 1.001) ticks.push(d * m);
-  } else {
-    const raw = hi / 4, mag = Math.pow(10, Math.floor(Math.log10(raw)));
-    const s = [1, 2, 2.5, 5, 10].find(m => m * mag >= raw) * mag;
-    hi = Math.ceil(hi / s) * s;
-    ticks = Array.from({ length: Math.round(hi / s) + 1 }, (_, i) => i * s);
-  }
-  // On a log axis zero has no position, so zeros sit on their own row under the axis
-  const zeroRow = log && pts.some(p => p.v === 0), bottom = H - B - (zeroRow ? 20 : 0);
-  const X = i => L + (i + .5) * (W - L - R) / pts.length;
-  const Y = v => log && v <= 0 ? H - B - 4 : bottom - (log ? Math.log(v / lo) / Math.log(hi / lo) : v / hi) * (bottom - T);
-  const tick = t => t >= 1000 ? +(t / 1000).toPrecision(3) + 'k' : String(+t.toPrecision(3));
-  let s = ticks.map(t => `<line x1="${L}" x2="${W - R}" y1="${Y(t)}" y2="${Y(t)}" stroke="var(--grid)"/><text x="${L - 6}" y="${Y(t) + 4}" text-anchor="end">${tick(t)}</text>`).join('');
-  if (zeroRow) s += `<text x="${L - 6}" y="${H - B}" text-anchor="end">0</text>`;
-  s += `<line x1="${L}" x2="${W - R}" y1="${H - B}" y2="${H - B}" stroke="var(--axis)"/>`;
-  s += pts.map((p, i) => p.x ? `<text x="${X(i)}" y="${H - 6}" text-anchor="middle">${esc(p.x)}</text>` : '').join('');
+  const all = pts.map(p => p.v).concat(goals).filter(v => v > 0);
+  const hi = Math.max(1, ...all) * 1.1;
+  const slot = (W - L - R) / pts.length;
+  const X = i => L + (i + .5) * slot;
+  const Y = v => bottom - v / hi * (bottom - T);
+  const goal = goals[goals.length - 1], peak = Math.max(0, ...pts.map(p => p.v || 0));
+  const label = v => `<text x="${L - 5}" y="${Y(v) + 4}" text-anchor="end">${fmt(v)}</text>`;
+  let s = `<line x1="${L}" x2="${W - R}" y1="${bottom}" y2="${bottom}" stroke="var(--axis)"/>`;
+  if (goal > 0) s += label(goal);
+  if (peak > 0 && (!(goal > 0) || Math.abs(Y(peak) - Y(goal)) > 14)) s += label(peak);
+  const ticks = range === 'hours' ? pts.map((p, i) => i).filter(i => pts[i].x) : [0, pts.length - 1];
+  s += ticks.map(i => {
+    const text = range === 'hours' ? pts[i].x : pts[i].short;
+    const anchor = range === 'hours' ? 'middle' : i ? 'end' : 'start';
+    return `<text x="${range === 'hours' ? X(i) : i ? W - R : L}" y="${H - 5}" text-anchor="${anchor}">${esc(text)}</text>`;
+  }).join('');
+  pts.forEach((p, i) => { if (p.v > 0) s += `<rect x="${X(i) - slot * .35}" y="${Y(p.v)}" width="${slot * .7}" height="${bottom - Y(p.v)}" fill="var(--blue)"${p.partial ? ' opacity=".55"' : ''}/>`; });
   if (f.goal > 0) s += `<path d="${goals.map((g, i) => `${i ? 'L' : 'M'}${i === 0 ? L : i === pts.length - 1 ? W - R : X(i)} ${Y(g)}`).join('')}" fill="none" stroke="var(--ink2)" stroke-width="1.5" stroke-dasharray="5 4"/>`;
-  let path = '', pen = false;
-  pts.forEach((p, i) => { if (p.v == null || (log && p.v === 0)) { pen = false; return; } path += `${pen ? 'L' : 'M'}${X(i)} ${Y(p.v)}`; pen = true; });
-  s += `<path d="${path}" fill="none" stroke="var(--blue)" stroke-width="2" stroke-linejoin="round"/>`;
   pts.forEach((p, i) => {
-    if (p.v == null) return;
-    s += `<circle cx="${X(i)}" cy="${Y(p.v)}" r="4" stroke-width="2" ${p.partial ? 'fill="var(--card)" stroke="var(--blue)"' : 'fill="var(--blue)" stroke="var(--card)"'}/>`;
-  });
-  pts.forEach((p, i) => {
-    const tip = `${p.label}: ${p.v == null ? 'no data' : fmt(p.v) + ' ' + f.unit}${p.extra ? ` (${p.extra})` : ''} · goal ${fmt(goals[i])}${p.partial ? ' · in progress' : ''}`;
-    s += `<rect x="${X(i) - (W - L - R) / pts.length / 2}" y="${T}" width="${(W - L - R) / pts.length}" height="${H - B - T}" fill="transparent" data-tip="${esc(tip)}"/>`;
+    const tip = `${p.label}: ${p.v == null ? 'no data' : amount(p.v, f.unit)}${p.extra ? ` (${p.extra})` : ''}\nGoal: ${fmt(goals[i])}${p.partial ? '\nIn progress' : ''}`;
+    s += `<rect x="${X(i) - slot / 2}" y="${T}" width="${slot}" height="${bottom - T}" fill="transparent" data-tip="${esc(tip)}"/>`;
   });
   return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(f.name)} over time">${s}</svg>`;
 }
 
+// One number above each chart: the average of finished periods, or the current total if there are none
+function headline(f, data) {
+  if (range === 'hours') {
+    const last = data.pts.filter(p => p.v != null).pop();
+    return [amount(last ? last.v : 0, f.unit), 'total for the day'];
+  }
+  const p = range.slice(0, -1), done = data.pts.filter(x => x.v != null && !x.partial);
+  if (!done.length) return [amount(data.pts[data.pts.length - 1].v || 0, f.unit), p === 'day' ? 'today' : 'this ' + p];
+  return [amount(done.reduce((s, x) => s + x.v, 0) / done.length, f.unit), 'average per ' + p];
+}
+
 function renderProgress() {
-  for (const [id, v] of [['#range', range], ['#scale', scale]]) for (const b of $(id).children) b.setAttribute('aria-pressed', b.dataset.v === v);
+  for (const [id, v] of [['#range', range], ['#look', look]]) for (const b of $(id).children) b.setAttribute('aria-pressed', b.dataset.v === v);
   $('#day').hidden = range !== 'hours'; if (!$('#day').value) $('#day').value = dayKey(new Date());
-  $('#legend').textContent = (range === 'hours' ? 'Blue: running total through the day.' : 'Blue: total per ' + range.slice(0, -1) + '; the hollow dot is still in progress.') + ' Dashed: goal.' + (scale === 'log' ? ' Log scale: equal steps mean equal ratios.' : '');
   const all = entries(), list = foodList();
   $('#charts').innerHTML = list.map(f => {
     const data = series(f, all);
     const table = data.pts.filter(p => p.v != null).map(p => `<tr><td>${esc(p.label)}</td><td>${fmt(p.v)}</td><td>${fmt(p.goal ?? data.goal)}</td></tr>`).join('');
-    return `<div class="card"><h2>${esc(f.name)} <span class="muted">${esc(f.unit)} · ${esc(data.goalName)}</span></h2>${chart(f, data)}
-      <details data-id="${esc(f.id)}"><summary class="muted">Table</summary><table><tr><th>Period</th><th>${esc(f.unit)}</th><th>Goal</th></tr>${table}</table></details></div>`;
+    const [value, note] = headline(f, data);
+    return `<div class="card${look === 'watch' ? ' watch' : ''}"><h2>${esc(f.name)}</h2><div class="head">${esc(value)} <small>${note}</small></div>${chart(f, data)}
+      <details data-id="${esc(f.id)}"><summary class="muted"></summary><table><tr><th>Period</th><th>${esc(f.unit)}</th><th>Goal</th></tr>${table}</table></details></div>`;
   }).join('') || '<p class="muted">Add a food to see charts.</p>';
 }
 
@@ -200,8 +196,10 @@ function renderHistory() {
   $('#rows').replaceChildren(...all.slice(0, shown).map(e => {
     const f = foods[e.f];
     return el('tr', {}, el('td', { textContent: new Date(e.t).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) }),
-      el('td', { textContent: f ? f.name : '(deleted food)' }), el('td', { textContent: `${fmt(e.q)} ${f ? f.unit : ''}` }),
-      el('td', {}, el('button', { className: 'link', textContent: 'Delete', onclick: () => removeEntry(e.m, e.id) })));
+      el('td', { textContent: f ? f.name : '(deleted food)' }), el('td', { textContent: f ? amount(e.q, f.unit) : fmt(e.q) }),
+      el('td', {}, el('button', { className: 'link', textContent: 'Delete', onclick: () => {
+        if (removeEntry(e.m, e.id)) toast('Entry deleted', () => change(() => putEntry(e.id, e.f, e.q, e.t)));
+      } })));
   }));
   if (!all.length) $('#rows').append(el('tr', {}, el('td', { colSpan: 4, className: 'muted', textContent: 'Nothing logged yet.' })));
   $('#more').hidden = all.length <= shown;
@@ -212,12 +210,13 @@ function stopEdit() { editing = null; $('#fform').reset(); $('#ftitle').textCont
 function renderFoods() {
   $('#flist').replaceChildren(...foodList().map(f => el('div', { className: 'card' },
     el('h2', { textContent: f.name }),
-    el('div', { className: 'muted', textContent: `${f.dir === 'max' ? 'At most' : 'At least'} ${fmt(f.goal)} ${f.unit} per ${f.per} · one tap adds ${fmt(f.quick)}` }),
+    el('div', { className: 'muted', textContent: `${f.dir === 'max' ? 'At most' : 'At least'} ${amount(f.goal, f.unit)} per ${f.per}` }),
+    el('div', { className: 'muted', textContent: `One tap adds ${amount(f.quick, f.unit)}` }),
     el('div', { className: 'row' },
       el('button', { className: 'link', textContent: 'Edit', onclick: () => {
         editing = f.id; $('#fname').value = f.name; $('#funit').value = f.unit; $('#fdir').value = f.dir; $('#fgoal').value = f.goal; $('#fper').value = f.per; $('#fquick').value = f.quick;
         $('#funit').readOnly = entries().some(e => e.f === f.id);
-        $('#ftitle').textContent = 'Edit ' + f.name; $('#fsave').textContent = 'Save'; $('#fcancel').hidden = false; scrollTo({ top: 0 });
+        $('#ftitle').textContent = 'Edit ' + f.name; $('#fsave').textContent = 'Save food'; $('#fcancel').hidden = false; scrollTo({ top: 0 });
       } }),
       el('button', { className: 'link', textContent: 'Delete', onclick: ev => {
         const b = ev.target;
@@ -255,7 +254,7 @@ $('#tabs').onclick = e => {
   render();
 };
 $('#range').onclick = e => { if (e.target.dataset.v) { range = e.target.dataset.v; try { localStorage.range = range; } catch {} render(); } };
-$('#scale').onclick = e => { if (e.target.dataset.v) { scale = e.target.dataset.v; try { localStorage.scale = scale; } catch {} render(); } };
+$('#look').onclick = e => { if (e.target.dataset.v) { look = e.target.dataset.v; try { localStorage.look = look; } catch {} render(); } };
 $('#day').onchange = render;
 $('#more').onclick = () => { shown += 200; render(); };
 $('#csv').onclick = () => {

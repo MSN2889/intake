@@ -26,8 +26,12 @@ nav,.seg{display:flex;gap:4px;flex-wrap:wrap}
 button,input,select{font:inherit;color:inherit;background:var(--card);border:1px solid var(--axis);border-radius:8px;padding:8px 10px;min-height:40px}
 button{cursor:pointer}
 button[aria-pressed="true"]{background:var(--ink);color:var(--card);border-color:var(--ink)}
+.tabs{flex-wrap:nowrap;gap:0;overflow-x:auto;border-bottom:1px solid var(--grid)}
+.tabs button{flex:1 0 auto;background:none;border:0;border-bottom:3px solid transparent;border-radius:0;padding:8px 6px;min-height:44px;color:var(--ink2);white-space:nowrap}
+.tabs button[aria-pressed="true"]{color:var(--ink);border-bottom-color:var(--ink)}
+@media (min-width:600px){.tabs button{flex:0 0 auto;padding:8px 14px}}
 button.primary{background:var(--blue);border-color:var(--blue);color:#fff;font-weight:600}
-button.link{border:0;background:none;color:var(--ink2);min-height:32px;padding:4px 6px;text-decoration:underline}
+button.link{border:0;background:none;color:var(--ink2);min-height:44px;min-width:44px;padding:4px 8px;text-decoration:underline}
 button:disabled{opacity:.5;cursor:default}
 .cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:10px;margin-top:14px}
 .card{background:var(--card);border:1px solid var(--ring);border-radius:12px;padding:14px;min-width:0}
@@ -51,17 +55,27 @@ th{color:var(--ink2);font-size:13px}
 .scroll{overflow-x:auto}
 svg{display:block;width:100%;height:auto;overflow:visible}
 svg text{font:12px system-ui,sans-serif;fill:var(--ink2);font-variant-numeric:tabular-nums}
-#tip{position:fixed;pointer-events:none;background:var(--ink);color:var(--card);padding:5px 9px;border-radius:6px;font-size:12px;display:none;white-space:nowrap;z-index:9}
+#tip{position:fixed;pointer-events:none;background:var(--ink);color:var(--card);padding:5px 9px;border-radius:6px;font-size:12px;display:none;z-index:9;white-space:pre}
 #toast{position:fixed;left:50%;bottom:calc(16px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--ink);color:var(--card);border-radius:10px;padding:6px 8px 6px 14px;display:none;gap:10px;align-items:center;max-width:94vw;z-index:8}
-#toast button{background:none;color:inherit;border-color:currentColor;min-height:32px;padding:3px 10px}
+#toast button{background:none;color:inherit;border-color:currentColor;min-height:44px;padding:3px 12px}
 #note{margin:10px 0 0}
+#look button{flex:0 0 auto;padding:8px 10px}
+.card.watch{--card:#000;--ink:#fff;--ink2:#a1a1a6;--axis:#3a3a3c;border-color:#000;background:#000;color:#fff}
+.card.watch:nth-child(3n+1){--blue:#fa114f}.card.watch:nth-child(3n+2){--blue:#92e82a}.card.watch:nth-child(3n){--blue:#00d8ff}
+.card.watch .head{color:var(--blue)}
+.head{font-size:22px;font-weight:650;margin:6px 0}
+.head small{font-size:13px;font-weight:400;color:var(--ink2)}
+summary{list-style:none;cursor:pointer;width:max-content;min-height:44px;line-height:44px;margin-bottom:-12px;text-decoration:underline}
+summary::-webkit-details-marker{display:none}
+summary::after{content:"Show table"}
+details[open] summary::after{content:"Hide table"}
 [hidden]{display:none!important}
 </style>
 </head>
 <body>
 <main>
   <h1>Food intake tracker</h1>
-  <nav id="tabs">
+  <nav id="tabs" class="tabs">
     <button data-tab="today" aria-pressed="true">Log</button>
     <button data-tab="progress" aria-pressed="false">Progress</button>
     <button data-tab="history" aria-pressed="false">History</button>
@@ -72,26 +86,25 @@ svg text{font:12px system-ui,sans-serif;fill:var(--ink2);font-variant-numeric:ta
 
   <section id="today">
     <div class="row" style="margin-top:12px">
-      <label class="f">Time eaten (leave empty for now)<input type="datetime-local" id="when"></label>
+      <label class="f">Time eaten (blank means now)<input type="datetime-local" id="when"></label>
     </div>
     <div class="cards" id="cards"></div>
   </section>
 
   <section id="progress" hidden>
-    <div class="row" style="margin-top:12px">
-      <div class="seg" id="range">
-        <button data-v="hours">Hours</button><button data-v="days">Days</button><button data-v="weeks">Weeks</button><button data-v="months">Months</button>
-      </div>
-      <div class="seg" id="scale"><button data-v="log">Log scale</button><button data-v="lin">Linear</button></div>
-      <input type="date" id="day" aria-label="Day to show by hour">
+    <div class="seg tabs" id="range" style="margin-top:8px">
+      <button data-v="hours">Hours</button><button data-v="days">Days</button><button data-v="weeks">Weeks</button><button data-v="months">Months</button>
     </div>
-    <p class="muted" id="legend"></p>
+    <div class="row" style="margin-top:6px;justify-content:flex-end">
+      <div class="seg tabs" id="look" aria-label="Chart style"><button data-v="plain">Plain</button><button data-v="watch">Watch</button></div>
+    </div>
+    <input type="date" id="day" aria-label="Day to show by hour" style="margin-top:8px">
     <div class="cards" id="charts" style="grid-template-columns:repeat(auto-fill,minmax(min(100%,380px),1fr))"></div>
+    <p class="muted">Dashed lines are your goals.</p>
   </section>
 
   <section id="history" hidden>
-    <div class="row between" style="margin:12px 0">
-      <span class="muted">Newest first. Delete a wrong entry and log it again.</span>
+    <div class="row" style="justify-content:flex-end;margin:12px 0">
       <button id="csv">Copy all as CSV</button>
     </div>
     <div class="card scroll"><table><thead><tr><th>When</th><th>Food</th><th>Amount</th><th></th></tr></thead><tbody id="rows"></tbody></table></div>
@@ -119,13 +132,13 @@ svg text{font:12px system-ui,sans-serif;fill:var(--ink2);font-variant-numeric:ta
   <section id="backup" hidden>
     <div class="card" style="margin-top:12px">
       <h2>Save a backup</h2>
-      <p class="muted">Your data is stored only on this phone. Clearing browser data or removing the app can erase it, so save a backup now and then.</p>
+      <p class="muted">Clearing browser data or removing the app can erase your log.</p>
       <button class="primary" id="export">Save backup file</button>
       <p class="muted" id="last"></p>
     </div>
     <div class="card" style="margin-top:10px">
       <h2>Restore or import</h2>
-      <p class="muted">Choose a backup file, or paste CSV text (time,food,amount,unit). Importing adds to what is here and skips entries you already have.</p>
+      <p class="muted">Choose a backup file or paste CSV. Entries you already have are skipped.</p>
       <input type="file" id="file" accept=".json,.csv,.txt,application/json,text/csv">
       <p><textarea id="paste" rows="5" aria-label="CSV to import" placeholder="time,food,amount,unit"></textarea></p>
       <button id="import">Import pasted text</button>
