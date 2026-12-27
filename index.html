@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Food intake tracker</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-180.png">
+<meta name="apple-mobile-web-app-title" content="Intake">
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#f9f9f9">
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0b0b0b">
+<style>
+:root{color-scheme:light;--page:#f9f9f9;--card:#fff;--ink:#191919;--ink2:#666;--grid:#e7e7e7;--axis:#c2c2c2;--ring:rgba(11,11,11,.10);--blue:#257de0;--good:#0aac23;--goodtext:#006c10;--bad:#dc3c3d}
+@media (prefers-color-scheme:dark){:root:where(:not([data-theme="light"])){color-scheme:dark;--page:#0b0b0b;--card:#191919;--ink:#efefef;--ink2:#9c9c9c;--grid:#303030;--axis:#474747;--ring:rgba(255,255,255,.12);--blue:#338ced;--goodtext:#53c556}}
+:root[data-theme="dark"]{color-scheme:dark;--page:#0b0b0b;--card:#191919;--ink:#efefef;--ink2:#9c9c9c;--grid:#303030;--axis:#474747;--ring:rgba(255,255,255,.12);--blue:#338ced;--goodtext:#53c556}
+*{box-sizing:border-box}
+body{margin:0;background:var(--page);color:var(--ink);font:15px/1.4 system-ui,-apple-system,"Segoe UI",sans-serif}
+main{max-width:860px;margin:0 auto;padding:calc(16px + env(safe-area-inset-top)) calc(14px + env(safe-area-inset-right)) calc(80px + env(safe-area-inset-bottom)) calc(14px + env(safe-area-inset-left))}
+textarea{font:13px ui-monospace,monospace;color:inherit;background:var(--card);border:1px solid var(--axis);border-radius:8px;padding:8px;width:100%}
+input,select,textarea{font-size:16px}
+h1{font-size:20px;margin:0 0 10px}
+h2{font-size:15px;margin:0}
+nav,.seg{display:flex;gap:4px;flex-wrap:wrap}
+button,input,select{font:inherit;color:inherit;background:var(--card);border:1px solid var(--axis);border-radius:8px;padding:8px 10px;min-height:40px}
+button{cursor:pointer}
+button[aria-pressed="true"]{background:var(--ink);color:var(--card);border-color:var(--ink)}
+button.primary{background:var(--blue);border-color:var(--blue);color:#fff;font-weight:600}
+button.link{border:0;background:none;color:var(--ink2);min-height:32px;padding:4px 6px;text-decoration:underline}
+button:disabled{opacity:.5;cursor:default}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:10px;margin-top:14px}
+.card{background:var(--card);border:1px solid var(--ring);border-radius:12px;padding:14px;min-width:0}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.between{justify-content:space-between}
+.muted{color:var(--ink2);font-size:13px}
+.big{font-size:28px;font-weight:650;margin-top:4px}
+.big small{font-size:14px;font-weight:400;color:var(--ink2)}
+.bar{height:8px;background:var(--grid);border-radius:4px;overflow:hidden;margin:6px 0}
+.bar i{display:block;height:100%;background:var(--blue);border-radius:4px}
+.bar.met i{background:var(--good)}.bar.over i{background:var(--bad)}
+.status{font-size:13px;margin-bottom:10px}
+.status.met{color:var(--goodtext)}.status.over{color:var(--bad)}
+.addline input[type=number]{width:96px}
+label.f{display:flex;flex-direction:column;gap:3px;font-size:13px;color:var(--ink2)}
+label.f input,label.f select{color:var(--ink);font-size:15px}
+form.food{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin-top:10px;align-items:end}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+td,th{text-align:left;padding:6px 4px;border-bottom:1px solid var(--grid);font-weight:400}
+th{color:var(--ink2);font-size:13px}
+.scroll{overflow-x:auto}
+svg{display:block;width:100%;height:auto;overflow:visible}
+svg text{font:12px system-ui,sans-serif;fill:var(--ink2);font-variant-numeric:tabular-nums}
+#tip{position:fixed;pointer-events:none;background:var(--ink);color:var(--card);padding:5px 9px;border-radius:6px;font-size:12px;display:none;white-space:nowrap;z-index:9}
+#toast{position:fixed;left:50%;bottom:calc(16px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--ink);color:var(--card);border-radius:10px;padding:6px 8px 6px 14px;display:none;gap:10px;align-items:center;max-width:94vw;z-index:8}
+#toast button{background:none;color:inherit;border-color:currentColor;min-height:32px;padding:3px 10px}
+#note{margin:10px 0 0}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+  <h1>Food intake tracker</h1>
+  <nav id="tabs">
+    <button data-tab="today" aria-pressed="true">Log</button>
+    <button data-tab="progress" aria-pressed="false">Progress</button>
+    <button data-tab="history" aria-pressed="false">History</button>
+    <button data-tab="foods" aria-pressed="false">Foods &amp; goals</button>
+    <button data-tab="backup" aria-pressed="false">Backup</button>
+  </nav>
+  <p id="note" class="muted"></p>
+
+  <section id="today">
+    <div class="row" style="margin-top:12px">
+      <label class="f">Time eaten (leave empty for now)<input type="datetime-local" id="when"></label>
+    </div>
+    <div class="cards" id="cards"></div>
+  </section>
+
+  <section id="progress" hidden>
+    <div class="row" style="margin-top:12px">
+      <div class="seg" id="range">
+        <button data-v="hours">Hours</button><button data-v="days">Days</button><button data-v="weeks">Weeks</button><button data-v="months">Months</button>
+      </div>
+      <div class="seg" id="scale"><button data-v="log">Log scale</button><button data-v="lin">Linear</button></div>
+      <input type="date" id="day" aria-label="Day to show by hour">
+    </div>
+    <p class="muted" id="legend"></p>
+    <div class="cards" id="charts" style="grid-template-columns:repeat(auto-fill,minmax(min(100%,380px),1fr))"></div>
+  </section>
+
+  <section id="history" hidden>
+    <div class="row between" style="margin:12px 0">
+      <span class="muted">Newest first. Delete a wrong entry and log it again.</span>
+      <button id="csv">Copy all as CSV</button>
+    </div>
+    <div class="card scroll"><table><thead><tr><th>When</th><th>Food</th><th>Amount</th><th></th></tr></thead><tbody id="rows"></tbody></table></div>
+    <button id="more" class="link">Show more</button>
+  </section>
+
+  <section id="foods" hidden>
+    <div class="card" style="margin-top:12px">
+      <h2 id="ftitle">Add a food</h2>
+      <form class="food" id="fform">
+        <label class="f">Name<input id="fname" required maxlength="40" placeholder="Walnuts"></label>
+        <label class="f">Unit<input id="funit" required maxlength="16" list="units" placeholder="g, fl oz, pieces…"></label>
+        <label class="f">Goal type<select id="fdir"><option value="min">At least</option><option value="max">At most</option></select></label>
+        <label class="f">Goal amount<input id="fgoal" type="number" min="0" step="any" required></label>
+        <label class="f">Per<select id="fper"><option value="day">day</option><option value="week">week</option><option value="month">month</option></select></label>
+        <label class="f">One-tap amount<input id="fquick" type="number" min="0" step="any" required></label>
+        <button class="primary" id="fsave">Add food</button>
+        <button type="button" id="fcancel" hidden>Cancel</button>
+      </form>
+      <datalist id="units"><option>pieces<option>servings<option>g<option>kg<option>oz<option>lb<option>fl oz<option>cups<option>ml<option>L<option>tbsp<option>tsp</datalist>
+    </div>
+    <div class="cards" id="flist"></div>
+  </section>
+
+  <section id="backup" hidden>
+    <div class="card" style="margin-top:12px">
+      <h2>Save a backup</h2>
+      <p class="muted">Your data is stored only on this phone. Clearing browser data or removing the app can erase it, so save a backup now and then.</p>
+      <button class="primary" id="export">Save backup file</button>
+      <p class="muted" id="last"></p>
+    </div>
+    <div class="card" style="margin-top:10px">
+      <h2>Restore or import</h2>
+      <p class="muted">Choose a backup file, or paste CSV text (time,food,amount,unit). Importing adds to what is here and skips entries you already have.</p>
+      <input type="file" id="file" accept=".json,.csv,.txt,application/json,text/csv">
+      <p><textarea id="paste" rows="5" aria-label="CSV to import" placeholder="time,food,amount,unit"></textarea></p>
+      <button id="import">Import pasted text</button>
+    </div>
+  </section>
+</main>
+<div id="tip"></div>
+<div id="toast" role="status"><span></span><button>Undo</button></div>
+
+<script src="app.js"></script>
+</body>
+</html>
