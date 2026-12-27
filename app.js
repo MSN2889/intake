@@ -96,12 +96,14 @@ function renderToday() {
       const unit = el('select', { ariaLabel: 'Unit' }, ...units.map(u => el('option', { textContent: u })));
       unit.value = f.unit;
       const go = q => { const w = $('#when').value; addEntry(f, q, w ? new Date(w).getTime() : Date.now()); };
-      const form = el('form', { className: 'row addline' }, el('button', { type: 'button', className: 'primary', textContent: `+ ${amount(f.quick, f.unit)}`, onclick: () => go(f.quick) }), qty, unit, el('button', { textContent: 'Log' }));
+      const unitName = amount(f.quick, f.unit).slice(fmt(f.quick).length + 1);
+      const quick = el('button', { type: 'button', className: 'primary quick', ariaLabel: `Log ${amount(f.quick, f.unit)} of ${f.name}`, onclick: () => go(f.quick) }, el('b', { textContent: `+${fmt(f.quick)}` }), el('span', { textContent: unitName }));
+      const form = el('form', { className: 'row addline' }, qty, unit, el('button', { textContent: 'Log' }));
       form.onsubmit = e => {
         e.preventDefault(); const v = parseFloat(qty.value); if (!(v > 0)) { qty.focus(); return; }
         const fam = family(f.unit); go(fam ? v * fam[unit.value] / fam[f.unit] : v); qty.value = '';
       };
-      const root = el('div', { className: 'card' }, el('h2', { textContent: f.name }), big, barBox, st, form);
+      const root = el('div', { className: 'card food-row' }, el('div', { className: 'top' }, el('div', {}, el('h2', { textContent: f.name }), big), quick), barBox, st, form);
       if (c) c.root.replaceWith(root); else box.append(root);
       c = cardNodes[f.id] = { root, sig, big, bar, barBox, st };
     }
@@ -256,6 +258,9 @@ $('#tabs').onclick = e => {
 $('#range').onclick = e => { if (e.target.dataset.v) { range = e.target.dataset.v; try { localStorage.range = range; } catch {} render(); } };
 $('#look').onclick = e => { if (e.target.dataset.v) { look = e.target.dataset.v; try { localStorage.look = look; } catch {} render(); } };
 $('#day').onchange = render;
+const showWhen = on => { $('#earlier').hidden = on; $('#whenbox').hidden = $('#usenow').hidden = !on; if (!on) $('#when').value = ''; };
+$('#earlier').onclick = () => { showWhen(true); $('#when').focus(); };
+$('#usenow').onclick = () => showWhen(false);
 $('#more').onclick = () => { shown += 200; render(); };
 $('#csv').onclick = () => {
   const q = s => '"' + String(s).replace(/^[=+\-@]/, "'$&").replace(/"/g, '""') + '"';
