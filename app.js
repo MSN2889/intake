@@ -157,7 +157,7 @@ function chart(f, data) {
   pts.forEach((p, i) => {
     const height = p.v > 0 ? Math.max(3, bottom - Y(p.v)) : 3, r = Math.min(bar / 2, 5, height);
     const x = X(i) - bar / 2, y = bottom - height;
-    s += `<path d="M${x} ${bottom}V${y + r}Q${x} ${y} ${x + r} ${y}H${x + bar - r}Q${x + bar} ${y} ${x + bar} ${y + r}V${bottom}Z" fill="var(${p.v > 0 ? '--blue' : '--grid'})"${p.v > 0 && p.partial ? ' opacity=".6"' : ''}/>`;
+    s += `<path d="M${x} ${bottom}V${y + r}Q${x} ${y} ${x + r} ${y}H${x + bar - r}Q${x + bar} ${y} ${x + bar} ${y + r}V${bottom}Z" fill="var(${p.v > 0 ? '--accent' : '--grid'})"${p.v > 0 && p.partial ? ' opacity=".6"' : ''}/>`;
   });
   if (f.goal > 0) {
     s += `<path d="${goals.map((g, i) => `${i ? 'L' : 'M'}${i === 0 ? 0 : i === pts.length - 1 ? W : X(i)} ${Y(g)}`).join('')}" fill="none" stroke="var(--ink2)" stroke-width="1" stroke-dasharray="3 4"/>`;
